@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>زمان نورد آلومینیوم</title>
+<meta name="theme-color" content="#1f4e66">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{--bg:#eef2f4;--card:#fff;--fg:#14232b;--mut:#5d717c;--ac:#1f4e66;--bd:#d3dde2}
+@media(prefers-color-scheme:dark){:root{--bg:#10181d;--card:#19242b;--fg:#e6eef2;--mut:#93a8b3;--ac:#6fc0e0;--bd:#2c3c45}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:Vazirmatn,Tahoma,system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}h1{font-size:1.3rem}
+section{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}label{font-size:.8rem;color:var(--mut);display:block}
+input{width:100%;padding:9px;margin-top:4px;border:1px solid var(--bd);border-radius:8px;background:transparent;color:var(--fg);font-size:1rem;direction:ltr;text-align:center}
+#total{font-size:2rem;font-weight:700;color:var(--ac);text-align:center;margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:.82rem;text-align:center}td,th{padding:5px 3px;border-bottom:1px solid var(--bd)}td input{padding:5px;margin:0;min-width:56px}
+.sc{overflow-x:auto}.m{color:var(--mut);font-size:.8rem;text-align:center}#warn{color:#d9822b;font-size:.85rem}
+</style>
+</head>
+<body><main>
+<h1>محاسبه زمان نورد آلومینیوم</h1>
+<section class="g">
+<label>ضخامت ورودی (mm)<input id="h0" inputmode="decimal" value="7"></label>
+<label>ضخامت نهایی (mm)<input id="h1" inputmode="decimal" value="1"></label>
+<label>وزن کلاف (kg)<input id="mass" inputmode="decimal" value="5000"></label>
+<label>عرض ورق (mm)<input id="width" inputmode="decimal" value="1200"></label>
+<label>سرعت خروجی (m/min)<input id="speed" inputmode="decimal" value="300"></label>
+<label>تعداد پاس<input id="n" inputmode="numeric" value="3"></label>
+<label>زمان آماده‌سازی هر پاس (دقیقه)<input id="setup" inputmode="decimal" value="0"></label>
+<label>شتاب (m/s²) — صفر: بدون شتاب<input id="acc" inputmode="decimal" value="0"></label>
+<label>چگالی (kg/m³)<input id="rho" inputmode="decimal" value="2700"></label>
+</section>
+<section><div class="m">زمان کل</div><div id="total">—</div><div class="m" id="sub"></div><div id="warn"></div></section>
+<section class="sc"><table><thead><tr><th>پاس</th><th>ورودی</th><th>خروجی mm</th><th>کاهش</th><th>سرعت</th><th>طول m</th><th>زمان</th></tr></thead><tbody id="rows"></tbody></table>
+<p class="m">ضخامت و سرعت هر پاس قابل ویرایش است.</p></section>
+<section class="m" dir="rtl">طول = وزن ÷ (چگالی × عرض × ضخامت خروجی)<br>زمان پاس = طول ÷ سرعت + سرعت ÷ شتاب</section>
+</main>
+<script src="calc.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const IDS=['h0','h1','mass','width','speed','n','setup','acc','rho'];
+const num=s=>{s=String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[٫\/]/g,'.').replace(/[,٬\s]/g,'');return s===''?NaN:Number(s)};
+const fmt=s=>{s=Math.round(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+let passes=[];
+try{const s=JSON.parse(localStorage.getItem('roll'));if(s){IDS.forEach(i=>$(i).value=s.f[i]);passes=s.p}}catch(e){}
+function reset(){
+  const h0=num($('h0').value),h1=num($('h1').value),n=num($('n').value),v=num($('speed').value);
+  passes=(h0>h1&&h1>0&&Number.isInteger(n)&&n>=1&&n<=20&&v>0)?autoThickness(h0,h1,n).map(h=>({h,v})):[];
+}
+function fail(msg){$('total').textContent='—';$('sub').textContent='';$('warn').textContent=msg}
+function draw(){
+  $('rows').innerHTML=passes.map((p,i)=>`<tr><td>${i+1}</td><td class="in"></td><td><input inputmode="decimal" data-i="${i}" data-k="h" value="${p.h}" ${i===passes.length-1?'readonly':''}></td><td class="red"></td><td><input inputmode="decimal" data-i="${i}" data-k="v" value="${p.v}"></td><td class="len"></td><td class="t"></td></tr>`).join('');
+  calc();
+}
+function calc(){
+  try{localStorage.setItem('roll',JSON.stringify({f:Object.fromEntries(IDS.map(i=>[i,$(i).value])),p:passes}))}catch(e){}
+  const o={mass:num($('mass').value),width:num($('width').value),h0:num($('h0').value),rho:num($('rho').value),acc:num($('acc').value)||0,setupMin:num($('setup').value)||0,passes};
+  const cells=[...$('rows').children];
+  cells.forEach(r=>['in','red','len','t'].forEach(c=>r.querySelector('.'+c).textContent=''));
+  if(!passes.length)return fail('ضخامت ورودی باید بیشتر از نهایی باشد؛ سرعت مثبت و تعداد پاس ۱ تا ۲۰.');
+  if(!(o.mass>0&&o.width>0&&o.rho>0&&o.acc>=0&&o.setupMin>=0))return fail('وزن، عرض و چگالی باید مثبت باشند.');
+  let prev=o.h0;
+  for(const p of passes){if(!(p.h>0&&p.h<prev&&p.v>0))return fail('ضخامت هر پاس باید کمتر از پاس قبل و سرعت مثبت باشد.');prev=p.h}
+  const r=schedule(o);
+  r.rows.forEach((x,i)=>{const c=cells[i],set=(k,v)=>c.querySelector('.'+k).textContent=v;set('in',x.hin);set('red',x.red.toFixed(1)+'٪');set('len',Math.round(x.len));set('t',fmt(x.t))});
+  $('total').textContent=fmt(r.total);
+  $('sub').textContent=`نورد خالص ${fmt(r.rolling)} — طول نهایی ${Math.round(r.rows.at(-1).len)} متر`;
+  $('warn').textContent=r.rows.some(x=>x.red>60)?'کاهش بیش از ۶۰٪ در یک پاس؛ تعداد پاس را با توان دستگاه بررسی کنید.':'';
+}
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.dataset.k){passes[+t.dataset.i][t.dataset.k]=num(t.value);calc()}
+  else if(['h0','h1','n','speed'].includes(t.id)){reset();draw()}
+  else calc();
+});
+if(!passes.length)reset();
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body></html>
